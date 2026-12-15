@@ -1,4 +1,4 @@
-# NChat
+# Drawn to You
 
 A private board for two people: twelve shared tiles (typed notes or handwriting with replay), one chat thread, and Ncall voice or video.
 
@@ -13,6 +13,6 @@ It's hosted as static files on GitHub Pages. There's no server and no account.
 The pair code isn't stored in this repository. Each person opens a private link:
 
 ```text
-https://lydiard65-sys.github.io/nchat/?k=<PAIR_CODE>&me=jacob
-https://lydiard65-sys.github.io/nchat/?k=<PAIR_CODE>&me=pammy
+https://lydiard65-sys.github.io/drawn-to-you/?k=<PAIR_CODE>&me=jacob
+https://lydiard65-sys.github.io/drawn-to-you/?k=<PAIR_CODE>&me=pammy
 ```

@@ -1,4 +1,4 @@
-// NChat static backend. GitHub Pages serves the files; ntfy.sh carries
+// Drawn to You static backend. GitHub Pages serves the files; ntfy.sh carries
 // the messages. Each phone keeps the board in localStorage. Sync data is
 // AES-GCM encrypted with a key derived from the pair code.
 (function () {
@@ -617,7 +617,7 @@
     const m = u.origin === location.origin && u.pathname.match(/^\/p\/([A-Za-z0-9_-]+)(\/api\/.*)$/);
     if (!m) return realFetch(input, init);
     await started;
-    if (m[1] !== code) return new Response(JSON.stringify({ error: 'This link does not open NChat.' }), { status: 404 });
+    if (m[1] !== code) return new Response(JSON.stringify({ error: 'This link does not open Drawn to You.' }), { status: 404 });
     const method = ((init && init.method) || 'GET').toUpperCase();
     let body = {};
     if (init && typeof init.body === 'string') { try { body = JSON.parse(init.body); } catch { body = {}; } }

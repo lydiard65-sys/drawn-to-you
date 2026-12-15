@@ -1,6 +1,6 @@
 {
-  "name": "NChat",
-  "short_name": "NChat",
+  "name": "Drawn to You",
+  "short_name": "Drawn to You",
   "description": "Notes, handwriting, chat, and calls for two people.",
   "scope": "./",
   "display": "standalone",

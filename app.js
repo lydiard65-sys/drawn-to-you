@@ -3,7 +3,7 @@
   const NOTE_MAX = 180;
   const POLL_VISIBLE_MS = 1000;
   const POLL_HIDDEN_MS = 30000;
-  const IOS_HINT = 'Tip: in Safari, tap Share, then Add to Home Screen, so NChat opens like an app.';
+  const IOS_HINT = 'Tip: in Safari, tap Share, then Add to Home Screen, so Drawn to You opens like an app.';
 
   const code = window.NB ? NB.code : '';
   const storageKey = `nchat-me:${code}`;
@@ -104,7 +104,7 @@
     const res = await fetch(`/p/${code}${path}`, options);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const message = res.status === 404 ? 'This link does not open NChat.' : (data.error || 'Request failed.');
+      const message = res.status === 404 ? 'This link does not open Drawn to You.' : (data.error || 'Request failed.');
       const error = new Error(message);
       error.status = res.status;
       throw error;
@@ -170,8 +170,8 @@
       const tail = [
         '3. Allow notifications for ntfy when it asks.',
         isIos()
-          ? 'On iPhone, tapping an alert opens NChat in Safari. Open your NChat link in Safari once so it knows who you are.'
-          : 'On Android, tapping an alert opens NChat in Chrome.',
+          ? 'On iPhone, tapping an alert opens Drawn to You in Safari. Open your Drawn to You link in Safari once so it knows who you are.'
+          : 'On Android, tapping an alert opens Drawn to You in Chrome.',
         'Only the other person sends to your topic. Keep it private.',
       ];
       tail.forEach((text) => { const p = document.createElement('p'); p.textContent = text; iosHint.append(p); });
@@ -658,7 +658,7 @@
       history.scrollRestoration = 'manual';
     } catch (err) {
       bootEl.hidden = false;
-      bootEl.textContent = err.message || 'NChat could not open.';
+      bootEl.textContent = err.message || 'Drawn to You could not open.';
     } finally {
       starting = false;
     }
@@ -666,7 +666,7 @@
 
   bind();
   if (!code) {
-    bootEl.textContent = 'Open NChat from your private link.';
+    bootEl.textContent = 'Open Drawn to You from your private link.';
   } else {
     me = resolveMe();
     if (!me) showChooser();

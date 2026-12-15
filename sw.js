@@ -27,7 +27,7 @@ self.addEventListener('fetch', (event) => {
       } catch {
         const cache = await caches.open(CACHE);
         const shell = await cache.match('shell');
-        return shell || new Response('NChat is offline. Open it once while you are online.', {
+        return shell || new Response('Drawn to You is offline. Open it once while you are online.', {
           status: 503,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' },
         });
@@ -84,9 +84,9 @@ self.addEventListener('push', (event) => {
   try {
     data = event.data ? event.data.json() : {};
   } catch {
-    data = { title: 'NChat', body: event.data ? event.data.text() : '' };
+    data = { title: 'Drawn to You', body: event.data ? event.data.text() : '' };
   }
-  const title = data.title || 'NChat';
+  const title = data.title || 'Drawn to You';
   event.waitUntil((async () => {
     const options = notificationOptions(data);
     try {

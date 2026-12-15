@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f1ea">
+  <meta name="color-scheme" content="light">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="NChat">
+  <title>NChat</title>
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="manifest" href="manifest.webmanifest">
+</head>
+<body>
+  <p id="boot" class="boot">Opening NChat…</p>
+  <div id="chooser" class="chooser" hidden>
+    <div class="chooser-card">
+      <span class="mark" aria-hidden="true">N</span>
+      <h1>NChat</h1>
+      <p>Who is holding this phone?</p>
+      <button type="button" data-person="jacob">Jacob</button>
+      <button type="button" data-person="pammy">Pammy</button>
+    </div>
+  </div>
+  <div id="app" class="app" hidden>
+    <header class="top">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">N</span>
+        <div>
+          <h1>NChat</h1>
+          <p class="who"><span id="who-name"></span><button id="who-switch" type="button">Switch</button></p>
+        </div>
+      </div>
+      <button id="call-btn" type="button">Ncall</button>
+    </header>
+    <p id="live" class="live">Connecting…</p>
+    <p id="ios-hint" class="banner" hidden></p>
+    <div class="notify-row">
+      <button id="notify-btn" type="button">Turn on notifications</button>
+      <p id="notify-status"></p>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="NChat">
+      <button id="tab-tiles" type="button" role="tab" aria-selected="true">Tiles</button>
+      <button id="tab-chat" type="button" role="tab" aria-selected="false">Chat</button>
+    </nav>
+    <section id="view-tiles" class="view" role="tabpanel">
+      <div id="grid" class="grid"></div>
+    </section>
+    <section id="view-chat" class="view chat-view" role="tabpanel" hidden>
+      <div id="messages" class="messages" aria-live="polite"></div>
+      <form id="composer" class="composer">
+        <label class="sr" for="chat-input">Message</label>
+        <input id="chat-input" type="text" maxlength="200" placeholder="Message" autocomplete="off" enterkeyhint="send">
+        <button type="submit">Send</button>
+      </form>
+    </section>
+  </div>
+
+  <div id="sheet" class="sheet" hidden>
+    <div id="sheet-backdrop" class="sheet-backdrop"></div>
+    <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <h2 id="sheet-title"></h2>
+      <p id="sheet-meta"></p>
+      <p id="latest-text" class="latest-text" hidden></p>
+      <canvas id="replay-canvas" class="ink-canvas" hidden></canvas>
+      <button id="replay-btn" type="button" hidden>Replay</button>
+      <div class="mode" role="group" aria-label="Note style">
+        <button id="mode-type" type="button" aria-pressed="true">Type</button>
+        <button id="mode-draw" type="button" aria-pressed="false">Draw</button>
+      </div>
+      <div id="type-panel">
+        <label class="sr" for="note">Note</label>
+        <textarea id="note" maxlength="180" placeholder="Write a short note"></textarea>
+        <p id="note-count" class="count">0 / 180</p>
+      </div>
+      <div id="draw-panel" hidden>
+        <canvas id="ink-canvas" class="ink-canvas"></canvas>
+        <p class="draw-hint">Draw with your finger. Pressure is kept when the phone reports it.</p>
+        <button id="ink-clear" type="button">Clear drawing</button>
+      </div>
+      <p id="sheet-error" class="form-error"></p>
+      <div class="sheet-actions">
+        <button id="sheet-close" type="button">Close</button>
+        <button id="save-note" type="button">Save note</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="call-picker" class="picker" hidden>
+    <div class="picker-card" role="dialog" aria-labelledby="picker-title">
+      <h2 id="picker-title">Ncall</h2>
+      <p id="picker-sub"></p>
+      <button id="ncall-voice" type="button">Voice</button>
+      <button id="ncall-video" type="button">Video</button>
+      <button id="ncall-cancel" type="button">Cancel</button>
+    </div>
+  </div>
+
+  <div id="call-layer" class="call" hidden>
+    <div class="call-stage">
+      <video id="remote-video" autoplay playsinline></video>
+      <video id="local-video" autoplay playsinline muted></video>
+      <div id="call-avatar" class="call-avatar" aria-hidden="true"></div>
+    </div>
+    <div class="call-hud">
+      <h2 id="call-title"></h2>
+      <p id="call-status" aria-live="polite"></p>
+      <p id="call-error" class="call-error"></p>
+      <div class="call-actions">
+        <button id="call-answer" type="button" hidden>Answer</button>
+        <button id="call-decline" type="button" hidden>Decline</button>
+        <button id="call-mute" type="button" hidden>Mute</button>
+        <button id="call-camera" type="button" hidden>Camera on</button>
+        <button id="call-hangup" type="button" hidden>Hang up</button>
+        <button id="call-close" type="button" hidden>Close</button>
+      </div>
+    </div>
+    <audio id="remote-audio" autoplay></audio>
+  </div>
+  <script src="backend.js?v=3" defer></script>
+  <script src="ink.js?v=3" defer></script>
+  <script src="call.js?v=3" defer></script>
+  <script src="app.js?v=3" defer></script>
+</body>
+</html>

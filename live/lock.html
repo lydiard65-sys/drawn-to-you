@@ -149,6 +149,8 @@
     function apply(obj, live) {
       if (!obj || !Array.isArray(obj.s)) return;
       if (obj.t === 'draw') {
+        // Relays can replay an older stored copy; never replace a newer drawing with an older one.
+        if (saved && saved.at && obj.at && obj.at < saved.at) return;
         const isNew = !saved || saved._id !== obj._id;
         saved = { a: obj.a, s: obj.s, at: obj.at, _id: obj._id, _time: obj._time };
         try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch {}
@@ -171,7 +173,8 @@
       try {
         const msgs = await L.poll('12h');
         let latest = null;
-        for (const m of msgs) if (m.t === 'draw') latest = m;
+        for (const m of msgs) if (m.t === 'draw' && (!latest || (m.at || 0) >= (latest.at || 0))) latest = m;
+        if (latest && saved && saved.at && latest.at && latest.at < saved.at) latest = null;
         if (latest && (!saved || saved._id !== latest._id) && (!saved || (latest._time || 0) >= (saved._time || 0))) {
           saved = { a: latest.a, s: latest.s, at: latest.at, _id: latest._id, _time: latest._time };
           try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch {}

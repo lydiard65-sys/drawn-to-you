@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#fbe3ee">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Drawn to You">
+  <title>Drawn to You · Draw</title>
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="draw.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Quicksand:wght@500;600&display=swap" rel="stylesheet">
+  <style>
+    :root { --rose: #c4507a; --ink: #5a3a4a; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+    body {
+      font-family: "Quicksand", system-ui, sans-serif; color: var(--ink);
+      background: linear-gradient(160deg, #fde4ee 0%, #f6e3f4 50%, #e4dcf8 100%);
+      display: flex; flex-direction: column;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      height: 100dvh;
+    }
+    header { text-align: center; padding: 10px 12px 4px; }
+    header h1 { font-family: "Great Vibes", cursive; font-weight: 400; color: var(--rose); font-size: 46px; margin: 0; line-height: 1.1; }
+    header p { margin: 0; font-size: 15px; letter-spacing: .08em; color: #8a5a72; }
+    .stage { flex: 1; position: relative; margin: 8px 14px; border-radius: 26px; overflow: hidden;
+      background: rgba(255,255,255,.78); box-shadow: 0 10px 30px rgba(170,110,150,.18), inset 0 0 0 2px rgba(255,255,255,.9); }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+    .hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
+      font-family: "Great Vibes", cursive; font-size: 34px; color: rgba(196,80,122,.35); }
+    .tools { padding: 6px 14px 2px; display: flex; flex-direction: column; gap: 8px; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .colours { display: flex; gap: 10px; }
+    .dot { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 2px 6px rgba(120,70,100,.25); padding: 0; }
+    .dot[aria-pressed="true"] { outline: 3px solid var(--rose); outline-offset: 2px; }
+    .dot.white { box-shadow: 0 0 0 1px #d9c3d0, 0 2px 6px rgba(120,70,100,.25); }
+    .btn { border: 0; border-radius: 999px; padding: 9px 14px; font: 600 14px "Quicksand", sans-serif; color: var(--rose);
+      background: rgba(255,255,255,.8); box-shadow: 0 2px 6px rgba(120,70,100,.18); }
+    .btn:active { transform: scale(.96); }
+    .size { display: flex; align-items: center; gap: 10px; flex: 1; }
+    .size input { flex: 1; accent-color: var(--rose); }
+    .preview { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; }
+    .preview i { display: block; border-radius: 50%; background: #000; }
+    .send { margin: 8px 14px 14px; border: 0; border-radius: 999px; padding: 16px; font: 600 22px "Quicksand", sans-serif; color: #fff;
+      background: linear-gradient(135deg, #f27aa6, #d9568a); box-shadow: 0 8px 20px rgba(217,86,138,.38); }
+    .send:disabled { opacity: .6; }
+    .status { text-align: center; font-size: 13px; min-height: 18px; margin: -6px 0 6px; color: #8a5a72; }
+    #nokey { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 30px;
+      background: linear-gradient(160deg, #fde4ee, #e4dcf8); z-index: 5; }
+    #nokey.on { display: flex; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Drawn to You</h1>
+    <p>Pammy &amp; Jay</p>
+  </header>
+  <div class="stage" id="stage">
+    <canvas id="pad"></canvas>
+    <div class="hint" id="hint">draw something sweet…</div>
+  </div>
+  <div class="tools">
+    <div class="row">
+      <div class="colours" id="colours" role="group" aria-label="Colours">
+        <button class="dot" data-c="#e53935" style="background:#e53935" aria-label="Red" aria-pressed="false"></button>
+        <button class="dot" data-c="#f06292" style="background:#f06292" aria-label="Pink" aria-pressed="true"></button>
+        <button class="dot" data-c="#8e5bd6" style="background:#8e5bd6" aria-label="Purple" aria-pressed="false"></button>
+        <button class="dot" data-c="#1d1d1f" style="background:#1d1d1f" aria-label="Black" aria-pressed="false"></button>
+        <button class="dot white" data-c="#ffffff" style="background:#ffffff" aria-label="White" aria-pressed="false"></button>
+      </div>
+      <button class="btn" id="heart" type="button">♥ Heart</button>
+    </div>
+    <div class="row">
+      <label class="size"><span class="preview"><i id="pv"></i></span><input id="size" type="range" min="2" max="40" value="10" aria-label="Brush size"></label>
+      <button class="btn" id="undo" type="button">↶ Undo</button>
+      <button class="btn" id="clear" type="button">Clear</button>
+    </div>
+  </div>
+  <button class="send" id="send" type="button">Send ♥</button>
+  <p class="status" id="status" aria-live="polite"></p>
+  <div id="nokey"><div><h1 style="font-family:'Great Vibes',cursive;color:#c4507a;font-size:48px">Drawn to You</h1><p>Open your private Drawn to You live link (the one ending in ?k=…) to start drawing.</p></div></div>
+
+  <script src="nostr-crypto.js"></script>
+  <script src="sync.js"></script>
+  <script>
+  (function () {
+    const L = window.DTYLive;
+    L.registerSW();
+    if (!L.code) { document.getElementById('nokey').classList.add('on'); return; }
+
+    const canvas = document.getElementById('pad');
+    const stage = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    const hint = document.getElementById('hint');
+    const status = document.getElementById('status');
+    let colour = '#f06292';
+    let size = 10;
+    let strokes = [];
+    let current = null;
+    let aspect = 1; // W/H
+
+    function resize() {
+      const r = stage.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      canvas.width = Math.round(r.width * dpr);
+      canvas.height = Math.round(r.height * dpr);
+      aspect = r.width / r.height;
+      redraw();
+    }
+    function redraw() {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const all = current ? strokes.concat([current]) : strokes;
+      L.drawStrokes(ctx, all, canvas.width, canvas.height);
+      hint.style.display = all.length ? 'none' : '';
+    }
+    window.addEventListener('resize', resize);
+    window.addEventListener('orientationchange', () => setTimeout(resize, 200));
+
+    function pos(e) {
+      const r = canvas.getBoundingClientRect();
+      return [L.r4((e.clientX - r.left) / r.width), L.r4((e.clientY - r.top) / r.height)];
+    }
+    canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+      current = { c: colour, w: L.r4(size / stage.getBoundingClientRect().width), p: [pos(e)] };
+      redraw();
+      scheduleLive();
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!current) return;
+      e.preventDefault();
+      const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+      for (const ev of (events.length ? events : [e])) {
+        const p = pos(ev);
+        const last = current.p[current.p.length - 1];
+        if (Math.abs(p[0] - last[0]) + Math.abs(p[1] - last[1]) < 0.002) continue;
+        current.p.push(p);
+      }
+      redraw();
+      scheduleLive();
+    });
+    function endStroke() {
+      if (!current) return;
+      strokes.push(current);
+      current = null;
+      redraw();
+      scheduleLive();
+    }
+    canvas.addEventListener('pointerup', endStroke);
+    canvas.addEventListener('pointercancel', endStroke);
+
+    document.getElementById('colours').addEventListener('click', (e) => {
+      const b = e.target.closest('.dot'); if (!b) return;
+      colour = b.dataset.c;
+      document.querySelectorAll('.dot').forEach((d) => d.setAttribute('aria-pressed', String(d === b)));
+      updatePreview();
+    });
+    const sizeEl = document.getElementById('size');
+    function updatePreview() {
+      const pv = document.getElementById('pv');
+      const d = Math.max(3, Number(sizeEl.value) * 0.7);
+      pv.style.width = d + 'px'; pv.style.height = d + 'px';
+      pv.style.background = colour;
+      if (colour === '#ffffff') pv.style.boxShadow = '0 0 0 1px #c9b0bf'; else pv.style.boxShadow = '';
+    }
+    sizeEl.addEventListener('input', () => { size = Number(sizeEl.value); updatePreview(); });
+
+    document.getElementById('undo').addEventListener('click', () => { strokes.pop(); redraw(); scheduleLive(); });
+    document.getElementById('clear').addEventListener('click', () => { strokes = []; current = null; redraw(); scheduleLive(); });
+    document.getElementById('heart').addEventListener('click', () => {
+      const w = size / stage.getBoundingClientRect().width;
+      strokes.push(L.heartStroke(0.5, 0.42, 0.5, aspect, colour, L.r4(w)));
+      redraw();
+      scheduleLive();
+    });
+
+    // Live streaming while drawing (throttled), so the lock page shows strokes as they happen.
+    let liveTimer = null, liveBusy = false, liveAgain = false, seq = 0;
+    function scheduleLive() {
+      if (liveTimer) return;
+      liveTimer = setTimeout(() => { liveTimer = null; sendLive(); }, 350);
+    }
+    async function sendLive() {
+      if (liveBusy) { liveAgain = true; return; }
+      liveBusy = true;
+      const all = current ? strokes.concat([current]) : strokes;
+      try { await L.publish({ v: 1, t: 'live', n: ++seq, a: L.r4(aspect), s: all }); } catch {}
+      liveBusy = false;
+      if (liveAgain) { liveAgain = false; scheduleLive(); }
+    }
+
+    const sendBtn = document.getElementById('send');
+    sendBtn.addEventListener('click', async () => {
+      if (current) endStroke();
+      if (!strokes.length) { status.textContent = 'Draw something first ♥'; return; }
+      sendBtn.disabled = true;
+      status.textContent = 'Sending…';
+      clearTimeout(liveTimer); liveTimer = null;
+      try {
+        await L.publish({ v: 1, t: 'draw', n: ++seq, a: L.r4(aspect), s: strokes, at: Date.now() });
+        status.textContent = 'Sent to Pammy ♥';
+        const t = await L.topics();
+        const click = location.origin + location.pathname.replace(/[^/]*$/, '') + 'lock.html?k=' + encodeURIComponent(L.code);
+        L.notify('Jay drew you something ♥', 'Open Drawn to You to see it.', click).catch(() => {});
+        try { localStorage.setItem('dty-live-draft', JSON.stringify({ a: aspect, s: strokes })); } catch {}
+      } catch (e) {
+        status.textContent = 'Could not send. Check your connection and try again.';
+      }
+      sendBtn.disabled = false;
+    });
+
+    // Keep the last sent drawing on the pad so it can be added to.
+    try {
+      const d = JSON.parse(localStorage.getItem('dty-live-draft') || 'null');
+      if (d && Array.isArray(d.s)) strokes = d.s;
+    } catch {}
+    resize();
+    updatePreview();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#f8dfea">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Drawn to You">
+  <title>Drawn to You · Lock screen</title>
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="lock.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Quicksand:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    body {
+      font-family: "Quicksand", system-ui, sans-serif; color: #5a3a4a;
+      background: linear-gradient(180deg, #fbdce9 0%, #f3ddf1 45%, #ddd6f7 100%);
+      height: 100dvh;
+    }
+    .clouds { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+    .clouds span { position: absolute; border-radius: 50%; background: rgba(255,255,255,.55); filter: blur(28px); }
+    .clouds span:nth-child(1) { width: 70vw; height: 22vh; left: -15vw; top: 30vh; }
+    .clouds span:nth-child(2) { width: 80vw; height: 26vh; right: -20vw; top: 52vh; background: rgba(255,240,248,.6); }
+    .clouds span:nth-child(3) { width: 90vw; height: 24vh; left: 5vw; bottom: -6vh; }
+    .clouds span:nth-child(4) { width: 50vw; height: 18vh; right: 0; top: 8vh; background: rgba(255,255,255,.4); }
+    main { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center;
+      padding: calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 18px); }
+    .brand { font-family: "Great Vibes", cursive; color: #c4507a; font-size: 44px; line-height: 1.1; text-shadow: 0 2px 12px rgba(255,255,255,.8); }
+    .pair { font-family: "Great Vibes", cursive; color: #b9577f; font-size: 26px; margin-top: -2px; }
+    .clock { margin-top: 10px; font-size: 84px; font-weight: 400; line-height: 1; color: #6b3f55; letter-spacing: -.02em; text-shadow: 0 2px 14px rgba(255,255,255,.7); }
+    .date { margin-top: 6px; font-size: 17px; font-weight: 500; color: #7d5166; }
+    .frame { position: relative; flex: 1; width: 100%; max-width: 520px; margin: 16px 0 8px; display: flex; align-items: center; justify-content: center; min-height: 0; }
+    .card { position: relative; width: 100%; height: 100%; border-radius: 30px; overflow: hidden;
+      background: rgba(255,255,255,.42); box-shadow: 0 12px 40px rgba(170,110,150,.18), inset 0 0 0 1.5px rgba(255,255,255,.7);
+      transition: box-shadow .8s ease; }
+    .card.glow { box-shadow: 0 0 0 4px rgba(255,170,205,.55), 0 0 60px 18px rgba(244,140,185,.55), inset 0 0 0 1.5px rgba(255,255,255,.8); }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .9s ease; }
+    canvas.show { opacity: 1; }
+    .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+      font-family: "Great Vibes", cursive; font-size: 34px; color: rgba(185,87,127,.55); padding: 20px; }
+    .banner { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 7px 16px; border-radius: 999px;
+      background: rgba(255,255,255,.82); color: #b9577f; font-size: 14px; font-weight: 600; opacity: 0; transition: opacity .3s; white-space: nowrap; }
+    .banner.on { opacity: 1; }
+    .foot { font-size: 12px; color: rgba(110,70,90,.7); min-height: 16px; }
+    #nokey { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 30px; z-index: 5;
+      background: linear-gradient(180deg, #fbdce9, #ddd6f7); }
+    #nokey.on { display: flex; }
+  </style>
+</head>
+<body>
+  <div class="clouds" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+  <main>
+    <div class="brand">Drawn to You</div>
+    <div class="pair">Pammy &amp; Jay</div>
+    <div class="clock" id="clock">--:--</div>
+    <div class="date" id="date"></div>
+    <div class="frame">
+      <div class="card" id="card">
+        <canvas id="art"></canvas>
+        <div class="empty" id="empty">waiting for a drawing from Jay…</div>
+        <div class="banner" id="banner">Jay is drawing… ♥</div>
+      </div>
+    </div>
+    <div class="foot" id="foot"></div>
+  </main>
+  <div id="nokey"><div><div class="brand" style="font-size:48px">Drawn to You</div><p>Open your private Drawn to You live link (the one ending in ?k=…) to see drawings.</p></div></div>
+
+  <script src="nostr-crypto.js"></script>
+  <script src="sync.js"></script>
+  <script>
+  (function () {
+    const L = window.DTYLive;
+    L.registerSW();
+    if (!L.code) { document.getElementById('nokey').classList.add('on'); return; }
+
+    const clock = document.getElementById('clock');
+    const dateEl = document.getElementById('date');
+    function tick() {
+      const d = new Date();
+      clock.textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '');
+      dateEl.textContent = d.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' });
+    }
+    tick(); setInterval(tick, 1000 * 10);
+
+    const canvas = document.getElementById('art');
+    const card = document.getElementById('card');
+    const empty = document.getElementById('empty');
+    const banner = document.getElementById('banner');
+    const foot = document.getElementById('foot');
+    const ctx = canvas.getContext('2d');
+    const STORE = 'dty-live-last:' + L.code;
+    let saved = null;    // last sent drawing { a, s, at }
+    let shown = null;    // what's on screen
+
+    function resize() {
+      const r = card.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      canvas.width = Math.round(r.width * dpr);
+      canvas.height = Math.round(r.height * dpr);
+      if (shown) paint(shown);
+    }
+    window.addEventListener('resize', resize);
+
+    // Draw strokes (normalised to the sender's canvas) fitted into this card, keeping aspect.
+    function paint(d) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const a = d.a || (canvas.width / canvas.height);
+      let W = canvas.width, H = W / a;
+      if (H > canvas.height) { H = canvas.height; W = H * a; }
+      const pad = 0.92;
+      W *= pad; H *= pad;
+      ctx.translate((canvas.width - W) / 2, (canvas.height - H) / 2);
+      L.drawStrokes(ctx, d.s || [], W, H);
+      const has = (d.s || []).length > 0;
+      canvas.classList.toggle('show', has);
+      empty.style.display = has ? 'none' : '';
+    }
+    let glowTimer = null;
+    function glow() {
+      card.classList.remove('glow');
+      void card.offsetWidth;
+      card.classList.add('glow');
+      clearTimeout(glowTimer);
+      glowTimer = setTimeout(() => card.classList.remove('glow'), 2600);
+    }
+    function showSaved(animate) {
+      shown = saved;
+      if (!saved) { paint({ s: [] }); return; }
+      if (animate) {
+        canvas.classList.remove('show');
+        setTimeout(() => { paint(saved); glow(); }, 120);
+      } else paint(saved);
+    }
+
+    try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch { saved = null; }
+    resize();
+    showSaved(false);
+
+    let bannerTimer = null;
+    function apply(obj, live) {
+      if (!obj || !Array.isArray(obj.s)) return;
+      if (obj.t === 'draw') {
+        const isNew = !saved || saved._id !== obj._id;
+        saved = { a: obj.a, s: obj.s, at: obj.at, _id: obj._id, _time: obj._time };
+        try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch {}
+        banner.classList.remove('on');
+        if (live && isNew) {
+          canvas.classList.remove('show');
+          setTimeout(() => { shown = saved; paint(saved); glow(); }, 250);
+        } else { shown = saved; paint(saved); }
+      } else if (obj.t === 'live' && live) {
+        if (saved && obj._time && saved._time && obj._time < saved._time) return;
+        shown = { a: obj.a, s: obj.s };
+        paint(shown);
+        banner.classList.add('on');
+        clearTimeout(bannerTimer);
+        bannerTimer = setTimeout(() => banner.classList.remove('on'), 4000);
+      }
+    }
+
+    async function catchUp() {
+      try {
+        const msgs = await L.poll('12h');
+        let latest = null;
+        for (const m of msgs) if (m.t === 'draw') latest = m;
+        if (latest && (!saved || saved._id !== latest._id) && (!saved || (latest._time || 0) >= (saved._time || 0))) {
+          saved = { a: latest.a, s: latest.s, at: latest.at, _id: latest._id, _time: latest._time };
+          try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch {}
+          shown = saved; paint(saved); glow();
+        }
+      } catch (e) { /* offline: keep the stored drawing */ }
+    }
+
+    (async () => {
+      await catchUp();
+      L.subscribe((obj) => apply(obj, true), (ok) => { foot.textContent = ok ? '' : 'Reconnecting…'; if (ok) catchUp(); });
+    })();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) catchUp(); });
+
+    // Keep the screen awake while this page is open (Chrome on Android supports this).
+    let wl = null;
+    async function keepAwake() {
+      try { if ('wakeLock' in navigator && !document.hidden) wl = await navigator.wakeLock.request('screen'); } catch {}
+    }
+    keepAwake();
+    document.addEventListener('visibilitychange', keepAwake);
+    document.addEventListener('pointerdown', keepAwake);
+  })();
+  </script>
+</body>
+</html>

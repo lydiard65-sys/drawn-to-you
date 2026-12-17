@@ -41,6 +41,10 @@
   let sk = null;
   let pubkey = null;
   let dtag = null;
+  let dtags = null; // drawings by jacob keep the original tag; drawings by pammy use tag + 'p'
+  let sendAs = 'jacob';
+  let recvFrom = 'jacob';
+  const tagFor = (who) => (dtags ? dtags[who] : dtag);
   let topics = null;
   const ready = (async () => {
     if (!code) return;
@@ -48,6 +52,7 @@
     key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
     sk = await sha('dty-live-nostr-sk:' + code);
     dtag = 'dty' + hex(await sha('dty-live-topic:' + code)).slice(0, 22);
+    dtags = { jacob: dtag, pammy: dtag + 'p' };
     topics = {
       data: dtag,
       alert: 'dl' + hex(await sha('dty-live-alert:' + code)).slice(0, 22),
@@ -133,7 +138,7 @@
       pubkey,
       created_at: Math.floor(Date.now() / 1000),
       kind,
-      tags: kind === KIND_DRAW ? [['d', dtag]] : [['d', dtag], ['expiration', String(Math.floor(Date.now() / 1000) + 120)]],
+      tags: kind === KIND_DRAW ? [['d', tagFor(sendAs)]] : [['d', tagFor(sendAs)], ['expiration', String(Math.floor(Date.now() / 1000) + 120)]],
       content: await seal(obj),
     };
     const ser = JSON.stringify([0, ev.pubkey, ev.created_at, ev.kind, ev.tags, ev.content]);
@@ -165,7 +170,7 @@
   async function handleEvent(ev) {
     if (!ev || !ev.id || seen.has(ev.id)) return;
     if (ev.pubkey !== pubkey) return;
-    if (!(ev.tags || []).some((t) => t[0] === 'd' && t[1] === dtag)) return;
+    if (!(ev.tags || []).some((t) => t[0] === 'd' && t[1] === tagFor(recvFrom))) return;
     seen.add(ev.id);
     if (seen.size > 500) seen.delete(seen.values().next().value);
     let obj;
@@ -189,7 +194,7 @@
     const done = new Promise((r) => { resolveDone = r; });
     st.eose = (url) => { st.eoses.add(url); if (st.eoses.size >= RELAYS.length) resolveDone(); };
     subState.set('latest', st);
-    const filter = { kinds: [KIND_DRAW], authors: [pubkey], '#d': [dtag] };
+    const filter = { kinds: [KIND_DRAW], authors: [pubkey], '#d': [tagFor(recvFrom)] };
     for (const url of RELAYS) conn(url).subs.set('latest', filter);
     sendAll(['REQ', 'latest', filter]);
     setTimeout(resolveDone, 7000);
@@ -218,7 +223,7 @@
     await ready;
     onObj = handler; onState = stateHandler || null;
     if (!pubkey) return;
-    const filter = { kinds: [KIND_DRAW, KIND_LIVE], authors: [pubkey], '#d': [dtag], since: Math.floor(Date.now() / 1000) - 5 };
+    const filter = { kinds: [KIND_DRAW, KIND_LIVE], authors: [pubkey], '#d': [tagFor(recvFrom)], since: Math.floor(Date.now() / 1000) - 5 };
     for (const url of RELAYS) conn(url).subs.set('live', filter);
     openPool();
     sendAll(['REQ', 'live', filter]);
@@ -283,5 +288,5 @@
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});
   }
 
-  window.DTYLive = { get code() { return code; }, ready, topics: async () => { await ready; return topics; }, publish, notify, poll, subscribe, drawStrokes, heartStroke, r4, registerSW };
+  window.DTYLive = { get code() { return code; }, setSendAs(w) { sendAs = w === 'pammy' ? 'pammy' : 'jacob'; }, setRecvFrom(w) { recvFrom = w === 'pammy' ? 'pammy' : 'jacob'; }, ready, topics: async () => { await ready; return topics; }, publish, notify, poll, subscribe, drawStrokes, heartStroke, r4, registerSW };
 })();

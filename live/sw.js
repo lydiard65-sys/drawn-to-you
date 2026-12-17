@@ -1,5 +1,5 @@
 // Drawn to You live service worker, scoped to /live/ only.
-const CACHE = 'dty-live-v1';
+const CACHE = 'dty-live-v2';
 const ASSETS = ['./', 'draw.html', 'lock.html', 'nostr-crypto.js', 'sync.js', 'draw.webmanifest', 'lock.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 

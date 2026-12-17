@@ -52,6 +52,7 @@
     .send { margin: 8px 14px 14px; border: 0; border-radius: 999px; padding: 16px; font: 600 22px "Quicksand", sans-serif; color: #fff;
       background: linear-gradient(135deg, #f27aa6, #d9568a); box-shadow: 0 8px 20px rgba(217,86,138,.38); }
     .send:disabled { opacity: .6; }
+    .switch { display: block; text-align: center; font-size: 13px; color: #b9577f; text-decoration: none; padding-bottom: 8px; }
     .status { text-align: center; font-size: 13px; min-height: 18px; margin: -6px 0 6px; color: #8a5a72; }
     #nokey { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 30px;
       background: linear-gradient(160deg, #fde4ee, #e4dcf8); z-index: 5; }
@@ -86,14 +87,33 @@
   </div>
   <button class="send" id="send" type="button">Send ♥</button>
   <p class="status" id="status" aria-live="polite"></p>
+  <a class="switch" id="switch-view" href="#">See what they drew ♥</a>
   <div id="nokey"><div><h1 style="font-family:'Great Vibes',cursive;color:#c4507a;font-size:48px">Drawn to You</h1><p>Open your private Drawn to You live link (the one ending in ?k=…) to start drawing.</p></div></div>
 
   <script src="nostr-crypto.js"></script>
   <script src="sync.js"></script>
   <script>
   (function () {
+    const PAGE = 'draw';
+    // Who holds this phone: ?me=jacob|pammy. Remembered per page for home-screen launches
+    // (manifest start_url has no query). A link with ?k= but no ?me= keeps the original
+    // behaviour: draw = Jacob, lock = Pammy.
+    const ROLE_KEY = 'dty-live-me-' + PAGE;
+    const DEFAULT_ME = PAGE === 'draw' ? 'jacob' : 'pammy';
+    function roleFromUrl() {
+      const q = new URLSearchParams(location.search);
+      const m = q.get('me');
+      if (m === 'jacob' || m === 'pammy') { try { localStorage.setItem(ROLE_KEY, m); } catch {} return m; }
+      if (q.get('k')) return DEFAULT_ME;
+      try { const s = localStorage.getItem(ROLE_KEY); if (s === 'jacob' || s === 'pammy') return s; } catch {}
+      return DEFAULT_ME;
+    }
+    const ME = roleFromUrl();
+    const OTHER = ME === 'jacob' ? 'pammy' : 'jacob';
+    const NAMES = { jacob: 'Jay', pammy: 'Pammy' };
     const L = window.DTYLive;
     L.registerSW();
+    L.setSendAs(ME);
     if (!L.code) { document.getElementById('nokey').classList.add('on'); return; }
 
     const canvas = document.getElementById('pad');
@@ -208,11 +228,11 @@
       clearTimeout(liveTimer); liveTimer = null;
       try {
         await L.publish({ v: 1, t: 'draw', n: ++seq, a: L.r4(aspect), s: strokes, at: Date.now() });
-        status.textContent = 'Sent to Pammy ♥';
+        status.textContent = 'Sent to ' + NAMES[OTHER] + ' ♥';
         const t = await L.topics();
-        const click = location.origin + location.pathname.replace(/[^/]*$/, '') + 'lock.html?k=' + encodeURIComponent(L.code);
-        L.notify('Jay drew you something ♥', 'Open Drawn to You to see it.', click).catch(() => {});
-        try { localStorage.setItem('dty-live-draft', JSON.stringify({ a: aspect, s: strokes })); } catch {}
+        const click = location.origin + location.pathname.replace(/[^/]*$/, '') + 'lock.html?k=' + encodeURIComponent(L.code) + '&me=' + OTHER;
+        L.notify(NAMES[ME] + ' drew you something ♥', 'Open Drawn to You to see it.', click).catch(() => {});
+        try { localStorage.setItem(ME === 'jacob' ? 'dty-live-draft' : 'dty-live-draft-pammy', JSON.stringify({ a: aspect, s: strokes })); } catch {}
       } catch (e) {
         status.textContent = 'Could not send. Check your connection and try again.';
       }
@@ -221,9 +241,11 @@
 
     // Keep the last sent drawing on the pad so it can be added to.
     try {
-      const d = JSON.parse(localStorage.getItem('dty-live-draft') || 'null');
+      const d = JSON.parse(localStorage.getItem(ME === 'jacob' ? 'dty-live-draft' : 'dty-live-draft-pammy') || 'null');
       if (d && Array.isArray(d.s)) strokes = d.s;
     } catch {}
+    const sw = document.getElementById('switch-view');
+    sw.href = 'lock.html?k=' + encodeURIComponent(L.code) + '&me=' + ME;
     resize();
     updatePreview();
   })();

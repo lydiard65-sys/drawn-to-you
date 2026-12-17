@@ -1,4 +1,4 @@
-const CACHE = 'nchat-pages-v3';
+const CACHE = 'nchat-pages-v4';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
@@ -7,7 +7,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)));
+    await Promise.all(keys.filter((key) => key !== CACHE && !key.startsWith('dty-live-')).map((key) => caches.delete(key)));
     await self.clients.claim();
   })());
 });

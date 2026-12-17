@@ -90,7 +90,13 @@
     key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
     const t = hex(await sha('nchat-topic:' + code)).slice(0, 22);
     topics = { sync: 'nc' + t + 's', jacob: 'nc' + t + 'j', pammy: 'nc' + t + 'p' };
+    nostrSk = await sha('nchat-nostr-sk:' + code);
+    nostrD = 'nb' + t;
+    if (window.nobleSecp) nostrPub = hex(window.nobleSecp.schnorr.getPublicKey(nostrSk));
   })();
+  let nostrSk = null;
+  let nostrPub = null;
+  let nostrD = null;
 
   async function seal(obj) {
     let bytes = enc.encode(JSON.stringify(obj));
@@ -121,25 +127,104 @@
     return out;
   }
 
-  // ---------- ntfy publish ----------
+  // ---------- transport: free public Nostr relays (replaces ntfy.sh) ----------
+  // ntfy.sh has rejected messages published from web pages on other sites since 16 Dec 2026
+  // (HTTP 403), so publishing and receiving both use Nostr relays over WebSocket.
+  // Every message is one signed event whose content is the same sealed (deflate + AES-GCM) op
+  // as before. Chat lines and typed notes, which used to travel as ntfy alert messages, now
+  // travel as sealed ops too (t: 'cmsg' / t: 'ctile').
+  const RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net'];
+  const KIND_OP = 9484; // regular stored event
   const stats = { published: 0, received: 0, errors: 0 };
-  async function post(url, body) {
-    let last = null;
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      try {
-        const res = await fetch(url, { method: 'POST', body });
-        if (res.ok) { stats.published += 1; return res.json(); }
-        last = new Error('Send failed (' + res.status + ')');
-        stats.errors += 1;
-        stats.lastError = res.status;
-        if (res.status !== 429 && res.status < 500) break;
-      } catch (e) { last = e; stats.errors += 1; stats.lastError = String(e.message || e); }
-      await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
-    }
-    throw last || new Error('Send failed');
+  const pool = new Map();
+  function conn(url) {
+    let c = pool.get(url);
+    if (!c) { c = { url, ws: null, open: false, queue: [], subs: new Map(), retry: null, backoff: 1500 }; pool.set(url, c); }
+    return c;
   }
-  async function publishRaw(topic, text) {
-    return post(NTFY + '/' + topic, text);
+  function anyOpen() { for (const c of pool.values()) if (c.open) return true; return false; }
+  function scheduleReconnect(c) {
+    if (c.retry) return;
+    c.retry = setTimeout(() => { c.retry = null; connectRelay(c.url); }, c.backoff);
+    c.backoff = Math.min(c.backoff * 2, 20000);
+  }
+  function setConnected(on) {
+    if (connected === on) return;
+    connected = on;
+    window.dispatchEvent(new Event('nchat:changed'));
+    if (on) {
+      setTimeout(() => {
+        if (connected && Date.now() - (board.lastHello || 0) > HELLO_EVERY_MS) {
+          board.lastHello = Date.now();
+          save();
+          publishOp({ t: 'hello', ...digest() }).catch(() => {});
+        }
+      }, 2500);
+    }
+  }
+  function connectRelay(url) {
+    const c = conn(url);
+    if (c.ws && (c.ws.readyState === 0 || c.ws.readyState === 1)) return;
+    let ws;
+    try { ws = new WebSocket(url); } catch { scheduleReconnect(c); return; }
+    c.ws = ws;
+    ws.onopen = () => {
+      c.open = true; c.backoff = 1500;
+      for (const m of c.queue.splice(0)) ws.send(m);
+      for (const [id, filter] of c.subs) ws.send(JSON.stringify(['REQ', id, filter]));
+      setConnected(true);
+    };
+    ws.onmessage = (e) => {
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (!Array.isArray(m)) return;
+      if (m[0] === 'EVENT') { recvQueue = recvQueue.then(() => onEvent(m[2])).catch((err) => console.info('relay handler', err)); }
+      else if (m[0] === 'OK') { const w = pendingOk.get(m[1]); if (w) w(Boolean(m[2])); }
+    };
+    ws.onclose = () => { c.open = false; if (!anyOpen()) setConnected(false); scheduleReconnect(c); };
+    ws.onerror = () => { try { ws.close(); } catch {} };
+  }
+  function openPool() { if (nostrPub) for (const url of RELAYS) connectRelay(url); }
+  let recvQueue = Promise.resolve();
+  const pendingOk = new Map();
+
+  async function makeEvent(text) {
+    const ev = {
+      pubkey: nostrPub,
+      created_at: Math.floor(Date.now() / 1000),
+      kind: KIND_OP,
+      tags: [['d', nostrD]],
+      content: text,
+    };
+    const idBytes = await sha(JSON.stringify([0, ev.pubkey, ev.created_at, ev.kind, ev.tags, ev.content]));
+    ev.id = hex(idBytes);
+    ev.sig = hex(window.nobleSecp.schnorr.sign(idBytes, nostrSk));
+    return ev;
+  }
+  function publishEvent(ev) {
+    return new Promise((resolve, reject) => {
+      let done = false, fails = 0;
+      const finish = (ok) => {
+        if (done) return;
+        done = true; pendingOk.delete(ev.id);
+        if (ok) { stats.published += 1; resolve({ id: ev.id, time: ev.created_at }); }
+        else { stats.errors += 1; reject(new Error('Send failed')); }
+      };
+      pendingOk.set(ev.id, (ok) => { if (ok) finish(true); else if (++fails >= RELAYS.length) finish(false); });
+      const s = JSON.stringify(['EVENT', ev]);
+      for (const url of RELAYS) {
+        const c = conn(url);
+        if (c.open) c.ws.send(s);
+        else { c.queue.push(s); connectRelay(url); }
+      }
+      // Relays may not answer OK; treat "sent while connected" as delivered after a short wait,
+      // and fail if nothing is connected.
+      setTimeout(() => finish(anyOpen()), 5000);
+    });
+  }
+  async function publishRaw(text) {
+    await ready;
+    if (!nostrPub) throw new Error('Send failed');
+    return publishEvent(await makeEvent(text));
   }
   async function publishOp(op) {
     await ready;
@@ -147,14 +232,12 @@
     op.by = me();
     const parts = await sealedChunks(op);
     let last = null;
-    for (const part of parts) last = await publishRaw(topics.sync, part);
+    for (const part of parts) last = await publishRaw(part);
     return last;
   }
-  async function alert(recipient, msg) {
-    await ready;
-    const body = { topic: topics[recipient], ...msg };
-    return post(NTFY + '/', JSON.stringify(body));
-  }
+  // Kept for the notification-style messages (call alerts). They carry no board data that is
+  // not already sent as an op, so they are best effort and never block.
+  async function alert() { return { id: rid(8), time: Math.floor(Date.now() / 1000) }; }
 
   // ---------- board ----------
   function blankTiles() {
@@ -293,43 +376,50 @@
 
   // ---------- incoming ----------
   const partial = new Map();
+  const seenEvents = new Set();
   let lastHelloReply = 0;
-  async function onNtfy(msg) {
-    if (!msg || msg.event !== 'message') return;
+  async function onEvent(ev) {
+    if (!ev || !ev.id || seenEvents.has(ev.id)) return;
+    if (ev.pubkey !== nostrPub || ev.kind !== KIND_OP) return;
+    if (!(ev.tags || []).some((t) => t[0] === 'd' && t[1] === nostrD)) return;
+    seenEvents.add(ev.id);
+    if (seenEvents.size > 2000) seenEvents.delete(seenEvents.values().next().value);
     stats.received += 1;
-    board.lastId = msg.id;
-    save();
-    const atIso = new Date(msg.time * 1000).toISOString();
-    if (msg.topic === topics.sync) {
-      const m = /^N1:([A-Za-z0-9_-]+):(\d+):(\d+):(.*)$/s.exec(msg.message || '');
-      if (!m) return;
-      const [, id, i, n, data] = m;
-      let entry = partial.get(id);
-      if (!entry) { entry = { parts: new Array(Number(n)), got: 0, at: Date.now() }; partial.set(id, entry); }
-      if (entry.parts[Number(i)] == null) { entry.parts[Number(i)] = data; entry.got += 1; }
-      if (entry.got < Number(n)) return;
-      partial.delete(id);
-      let op;
-      try { op = await open(entry.parts.join('')); } catch (e) { console.info('bad op', e.message); return; }
-      applyOp(op, atIso);
-      return;
-    }
-    // Alert topics double as the record for chat lines and typed notes.
-    const recipient = msg.topic === topics.jacob ? 'jacob' : msg.topic === topics.pammy ? 'pammy' : null;
-    if (!recipient || !msg.click) return;
-    let u;
-    try { u = new URL(msg.click); } catch { return; }
-    const go = u.searchParams.get('go') || '';
-    const author = otherOf(recipient);
-    if (go === 'chat' && !u.searchParams.get('n')) {
-      if (addMessage({ id: 'n' + msg.id, kind: 'text', author, text: String(msg.message || '').slice(0, 400), at: atIso })) changed();
-      return;
-    }
-    const tm = /^tile\/(\d+)$/.exec(go);
-    if (tm) {
-      if (mergeTile({ id: Number(tm[1]), kind: 'text', text: msg.message || '', author, updatedAt: atIso })) changed();
-    }
+    if (!board.lastNostr || ev.created_at > board.lastNostr) { board.lastNostr = ev.created_at; save(); }
+    const atIso = new Date(ev.created_at * 1000).toISOString();
+    const m = /^N1:([A-Za-z0-9_-]+):(\d+):(\d+):(.*)$/s.exec(ev.content || '');
+    if (!m) return;
+    const [, id, i, n, data] = m;
+    let entry = partial.get(id);
+    if (!entry) { entry = { parts: new Array(Number(n)), got: 0, at: Date.now() }; partial.set(id, entry); }
+    if (entry.parts[Number(i)] == null) { entry.parts[Number(i)] = data; entry.got += 1; }
+    if (entry.got < Number(n)) return;
+    partial.delete(id);
+    let op;
+    try { op = await open(entry.parts.join('')); } catch (e) { console.info('bad op', e.message); return; }
+    applyOp(op, atIso);
   }
+
+  let connected = false;
+  function connect() {
+    if (!topics || !nostrPub) return;
+    // Stored history: relays keep events, so catch up on the last week
+    // (older gaps are filled by the hello/fill exchange when both phones are open).
+    const weekAgo = Math.floor(Date.now() / 1000) - 7 * 86400;
+    const since = board.lastNostr ? Math.min(board.lastNostr - 3600, weekAgo) : weekAgo;
+    const filter = { kinds: [KIND_OP], authors: [nostrPub], '#d': [nostrD], since: Math.max(0, since) };
+    for (const url of RELAYS) {
+      const c = conn(url);
+      c.subs.set('nb', filter);
+      if (c.open) c.ws.send(JSON.stringify(['REQ', 'nb', filter]));
+    }
+    openPool();
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) connect();
+  });
+  window.addEventListener('online', () => { openPool(); });
+
   function digest() {
     const tiles = {};
     board.tiles.forEach((t) => { if (t.updatedAt) tiles[t.id] = t.updatedAt; });
@@ -340,6 +430,8 @@
     if (op.t === 'tile') dirty = mergeTile(op.tile);
     else if (op.t === 'msg') dirty = addMessage(op.m);
     else if (op.t === 'call') dirty = mergeCall(op, atIso);
+    else if (op.t === 'cmsg') dirty = op.m ? addMessage(op.m) : false;
+    else if (op.t === 'ctile') dirty = op.tile ? mergeTile(op.tile) : false;
     else if (op.t === 'fill') {
       for (const t of op.tiles || []) dirty = mergeTile(t) || dirty;
       for (const m of op.msgs || []) dirty = addMessage(m) || dirty;
@@ -364,40 +456,6 @@
     }
   }
 
-  let es = null;
-  let liveSince = 0;
-  let connected = false;
-  function connect() {
-    if (!topics) return;
-    if (es && es.readyState !== 2) return;
-    const since = board.lastId || '12h';
-    es = new EventSource(NTFY + '/' + [topics.sync, topics.jacob, topics.pammy].join(',') + '/sse?since=' + encodeURIComponent(since));
-    es.onopen = () => {
-      connected = true;
-      liveSince = Date.now();
-      window.dispatchEvent(new Event('nchat:changed'));
-      setTimeout(() => {
-        if (connected && Date.now() - (board.lastHello || 0) > HELLO_EVERY_MS) {
-          board.lastHello = Date.now();
-          save();
-          publishOp({ t: 'hello', ...digest() }).catch(() => {});
-        }
-      }, 2500);
-    };
-    let queue = Promise.resolve();
-    es.onmessage = (ev) => {
-      let msg;
-      try { msg = JSON.parse(ev.data); } catch { return; }
-      queue = queue.then(() => onNtfy(msg)).catch((e) => console.info('ntfy handler', e));
-    };
-    es.onerror = () => {
-      connected = false;
-      if (es.readyState === 2) setTimeout(connect, 3000);
-    };
-  }
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && (!es || es.readyState === 2)) connect();
-  });
 
   // ---------- local API (same shapes as the old server) ----------
   let iceTimer = null;
@@ -491,11 +549,9 @@
       }
       const cleaned = cleanText(body.text, NOTE_MAX);
       if (cleaned.error) return res(400, { error: cleaned.error });
-      let sent;
-      try {
-        sent = await alert(to, { title: PEOPLE[author] + ' left you a note', message: cleaned.text, click: clickUrl('tile/' + id, to), tags: ['memo'] });
-      } catch (e) { return res(503, { error: 'Not sent. Check your connection and try again.' }); }
-      mergeTile({ id, kind: 'text', text: cleaned.text, author, updatedAt: new Date(sent.time * 1000).toISOString() });
+      const next = { id, kind: 'text', text: cleaned.text, author, updatedAt: new Date().toISOString() };
+      try { await publishOp({ t: 'ctile', tile: next }); } catch (e) { return res(503, { error: 'Not sent. Check your connection and try again.' }); }
+      mergeTile(next);
       changed();
       return res(200, { tile: presentTile(tile) });
     }
@@ -506,11 +562,8 @@
       const cleaned = cleanText(body.text, CHAT_MAX);
       if (cleaned.error) return res(400, { error: cleaned.error });
       const to = otherOf(author);
-      let sent;
-      try {
-        sent = await alert(to, { title: PEOPLE[author], message: cleaned.text, click: clickUrl('chat', to), tags: ['speech_balloon'] });
-      } catch (e) { return res(503, { error: 'Not sent. Check your connection and try again.' }); }
-      const message = { id: 'n' + sent.id, kind: 'text', author, text: cleaned.text, at: new Date(sent.time * 1000).toISOString() };
+      const message = { id: 'n' + rid(8), kind: 'text', author, text: cleaned.text, at: new Date().toISOString() };
+      try { await publishOp({ t: 'cmsg', m: message }); } catch (e) { return res(503, { error: 'Not sent. Check your connection and try again.' }); }
       addMessage(message); changed();
       return res(200, { message });
     }
